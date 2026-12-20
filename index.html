@@ -147,7 +147,7 @@ const DEFS={
     ult:{name:'急襲',d:'盤上の敵1体の背中側のマスへ移動'}},
   bomber:{name:'ボンバー',s:'ボ',role:'D',hp:5,mob:3,atk:4,rng:2,
     skill:{name:'集中砲火',ct:2,d:'このターン攻撃力＋2'},
-    ult:{name:'重力弾',d:'射程3以内のマスへ周囲8マスの敵を引き寄せ、そのマスの敵全員に攻撃力3'}},
+    ult:{name:'重力弾',d:'射程3以内のマスへ周囲8マスの敵を引き寄せ（建物のマスへは引き寄せない）、そのマスの敵全員に攻撃力3'}},
   healer:{name:'ヒーラー',s:'ヒ',role:'S',hp:5,mob:2,atk:1,rng:3,heal:3,hrng:3,
     skill:{name:'回復ボット',ct:3,d:'2マス以内の自領土にボット設置。毎ターン周囲の味方を2回復。最大3ターン'},
     ult:{name:'守護の光',d:'2マス以内の味方全員に耐久＋5（次の相手ターン終了まで）'}},
@@ -503,17 +503,18 @@ function useUlt(c){
     finishSkill(c,true);render();
   }else if(id==='assassin'){
     const list=[];
-    for(const e of activeChars(other(c.team))){if(!onBoard(e))continue;const bx=e.x-e.face[0],by=e.y-e.face[1];if(inB(bx,by))list.push([e.x,e.y]);}
+    for(const e of activeChars(other(c.team))){if(!onBoard(e))continue;const bx=e.x-e.face[0],by=e.y-e.face[1];if(backOk(c,bx,by))list.push([e.x,e.y]);}
     if(!list.length){toast('背後に回り込める敵がいません');return;}
     setMode('ult',tset(list),{hint:'背後に回り込む敵のマスをタップ',act:async(v)=>{
-      const cand=charsAt(v.x,v.y).filter(o=>o.team!==c.team&&inB(o.x-o.face[0],o.y-o.face[1]));
+      const cand=charsAt(v.x,v.y).filter(o=>o.team!==c.team&&backOk(c,o.x-o.face[0],o.y-o.face[1]));
       const e=await pickCharOnTile(cand,'回り込む敵');if(!e){render();return;}
       snap();c.x=e.x-e.face[0];c.y=e.y-e.face[1];c.face=[...e.face];
       log(`急襲：${D(e).name}の背後(${c.x},${c.y})へ`);checkBotStep(c);finishSkill(c,true);render();}});
   }else if(id==='bomber'){
     setMode('ult',tset(tilesWithin(c,3)),{hint:'重力弾を撃ち込むマスをタップ',act:(v)=>{
       snap();log(`重力弾：(${v.x},${v.y})`);
-      activeChars(other(c.team)).forEach(e=>{if(onBoard(e)&&Math.abs(e.x-v.x)<=1&&Math.abs(e.y-v.y)<=1&&!(e.x===v.x&&e.y===v.y)){e.x=v.x;e.y=v.y;log(`${D(e).name}が引き寄せられた`);}});
+      if(bAt(v.x,v.y))log(`(${v.x},${v.y})には建物があるため、引き寄せは起きない`,{type:'引き寄せなし',x:v.x,y:v.y});
+      else activeChars(other(c.team)).forEach(e=>{if(onBoard(e)&&Math.abs(e.x-v.x)<=1&&Math.abs(e.y-v.y)<=1&&!(e.x===v.x&&e.y===v.y)){e.x=v.x;e.y=v.y;log(`${D(e).name}が引き寄せられた`,{type:'引き寄せ',t:e});checkBotStep(e);}});
       charsAt(v.x,v.y).filter(o=>o.team!==c.team).forEach(e=>damage(e,3,'skill','重力弾',c));
       const b=botAt(v.x,v.y);if(b&&b.team!==c.team)hitBot(b,'重力弾');
       finishSkill(c,true);render();}});
@@ -532,6 +533,7 @@ function useUlt(c){
       log(`占領封鎖：(${v.x},${v.y})周辺`);finishSkill(c,true);render();}});
   }
 }
+function backOk(c,x,y){if(!inB(x,y))return false;const b=bAt(x,y);return !(b&&b.type==='hg'&&charsAt(x,y).some(o=>o.team===c.team&&o!==c));}
 function chargeMode(c,maxD,pushN,isUlt){
   const f=c.face,list=[];let contact=null;
   for(let k=1;k<=maxD;k++){
@@ -755,7 +757,7 @@ function renderOv(){
 }
 
 /* ========== 記録（CSV）・途中保存 ========== */
-const VER='v1.1';
+const VER='v1.2';
 const SAVE_KEY='noaim_save_v1';
 function csvCell(v){v=v===null||v===undefined?'':String(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 function toCSV(rows){return '﻿'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n';}
